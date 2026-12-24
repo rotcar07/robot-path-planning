@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot Path Planning on Trees | Walkthrough</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2ec;color:#152f3c;font:16px/1.65 system-ui,"Arial",sans-serif}main{max-width:880px;margin:auto;padding:26px 18px}header{display:flex;align-items:center;gap:15px;color:#366469;letter-spacing:.1em;font-size:13px}header:after{content:"";flex:1;border-top:1px solid #b3c1be}
+h1{font:700 clamp(25px,5vw,38px)/1.35 "Georgia",serif;margin:12px 0}p{margin:8px 0 18px}section{background:#fffefa;border:1px solid #cbd3ce;border-radius:16px;padding:clamp(12px,3vw,25px)}
+button{cursor:pointer;border:1px solid #bdceca;border-radius:9px;padding:8px 15px;color:inherit;font:inherit;font-size:14px;background:white}button[aria-selected=true],button.next{background:#115c58;color:white;border-color:#115c58}button:disabled{opacity:.35;cursor:default}.top,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.top{justify-content:space-between}.num{font-size:15px;font-variant-numeric:tabular-nums;font-weight:650}svg{width:100%;display:block;margin:6px 0}svg text{font:bold 19px system-ui,sans-serif;text-anchor:middle}svg .sub{font:16px system-ui,sans-serif}footer input{flex:1;min-width:55px;accent-color:#087565}#caption{min-height:105px;border-left:4px solid #db9052;padding:6px 14px;background:#fcf3e7;border-radius:3px;margin-bottom:18px}#desc{font-size:15px;margin:4px 0}#sum{margin:12px 0 0;color:#3e5c63}small{display:block;font-size:14px;margin:14px 2px;color:#48636a}.legend{display:flex;gap:20px;justify-content:center;margin:6px 0 16px;font-size:14px;flex-wrap:wrap}strong{font-size:18px}#dots{color:#0a6966;font-weight:650}@media(max-width:510px){button{padding:7px 10px}#caption{min-height:138px}svg .sub{font-size:20px}.legend{gap:10px}}
+</style>
+<main><header>ROBOT PATH PLANNING ON TREES / SIX VERTICES</header>
+<h1>Why step aside?</h1>
+<p>The robot needs to get from 0 to 4. Two blockers stand in its way. Watch what happens to the two empty vertices behind the robot when it parks at 5.</p>
+<section><div class="top"><nav><button id="real">Moves · 12 steps</button><button id="calc">DP · 4 edges</button></nav><span class="num" id="count"></span></div>
+<svg viewBox="0 0 640 257" id="tree" role="img" aria-label="Path 0 to 4 via 1, 2 and 3 with a side branch from 2 to 5"></svg>
+<div class="legend" id="legend"></div>
+<div id="caption" aria-live="polite"><strong id="head"></strong><div id="desc"></div></div>
+<footer><button id="prev">Back</button><input type="range" aria-label="Choose a step" min="0" value="0" id="slider"><button id="next" class="next">Next</button><button id="reset">Reset</button></footer>
+<div id="sum"></div></section>
+<small>Switch views at any time. Moves follow the robot and blockers in time. The DP view shows which edges have been charged. Use the left and right arrow keys to step through either view.</small>
+</main>
+<script>
+const $=s=>document.getElementById(s);
+const xy=[[56,173],[188,173],[320,173],[452,173],[584,173],[320,49]];
+const moves=[[0,1],[1,2],[2,5],[3,2],[2,1],[1,0],[4,3],[3,2],[2,1],[5,2],[2,3],[3,4]];
+const states=[['R','','','A','B','']];
+for(const [u,v] of moves){let a=states.at(-1).slice();if(!a[u]||a[v])throw Error();a[v]=a[u];a[u]='';states.push(a)}
+const note=[
+ 'The two blockers need somewhere to go. Start by moving the robot to the junction at 2.',
+ 'The robot leaves a hole at 0, but still blocks the path.',
+ 'Both 0 and 1 are empty. A cannot move to 2 while the robot is there.',
+ 'The robot parks at 5. Blockers can now pass through the junction from right to left.',
+ 'A enters the junction. The robot can wait at 5.',
+ 'A moves left again. It must leave room at 1 for B.',
+ 'A reaches 0. Its three moves have transported a hole from 0 to 3.',
+ 'B leaves the goal. The robot still needs a clear route back onto the path.',
+ 'B enters the junction. One more move will clear it.',
+ 'B reaches 1. A second hole has traveled from 1 to 4. Vertices 2, 3 and 4 are now empty.',
+ 'The robot returns to the junction, completing the sidestep.',
+ 'The path to the goal is clear.',
+ 'The robot reaches 4. The robot and the blockers have each made six moves.'
+];
+const cuts=[
+ ['Reserve the start vertex','Once the robot leaves 0, the hole it creates must wait for the robot to step aside. Count it as late.',0,1,0,0],
+ ['Reserve a second late hole at 1','Vertex 1 starts empty and meets its own demand. Reserve it for reuse. Only the hole from 0 crosses the first edge.',0,2,1,0],
+ ['Park at 5 to open junction 2','Vertices 2 and 5 start empty. Meet both demands, then release the two late holes. Crossing costs two moves and the round trip costs two more.',2,0,3,2],
+ ['Spend one early hole at 3','Both holes cross the edge from 2 to 3. One stays at 3 and the other continues toward the goal.',1,0,5,2],
+ ['Spend the last hole at 4','One hole crosses the last edge. All three counts are zero. Including the four forward moves, the total is 12.',0,0,6,2]];
+let mode=0,idx=[0,0];
+function paint(){
+ const i=idx[mode],end=mode?4:12,a=states[i],k=cuts[i];
+ $('real').setAttribute('aria-selected',mode===0);$('calc').setAttribute('aria-selected',mode===1);
+ $('slider').max=end;$('slider').value=i;$('prev').disabled=i===0;$('next').disabled=i===end;
+ $('count').textContent=mode?'Cut '+i+' / 4':'Step '+i+' / 12';
+ let s='';
+ for(let [u,v] of [[0,1],[1,2],[2,3],[3,4],[2,5]]){
+ let hit=mode?(v===i||(v===5&&i===2)):(i&&moves[i-1].includes(u)&&moves[i-1].includes(v));
+ s+='<path d="M'+xy[u].join(' ')+' L'+xy[v].join(' ')+'" stroke="'+(hit?'#d88039':'#b5c7ca')+'" stroke-width="'+(hit?8:5)+'"/>';}
+ if(mode&&i<4){const x=xy[i][0]+66;s+='<path stroke="#14625e" stroke-dasharray="6 4" stroke-width="2" d="M'+x+' 110v114"/><text class="sub" fill="#14625e" x="'+x+'" y="100">Cut</text>';}
+ xy.forEach(([x,y],j)=>{
+ let tag=mode?(j===5?(i===2?'P':''):(j<=i?'✓':'')):a[j];
+ let fill=tag==='A'||tag==='B'?'#ad5428':tag?'#116760':'#fffefa';
+ s+='<circle cx="'+x+'" cy="'+y+'" r="28" fill="'+fill+'" stroke="'+(tag?fill:'#78969e')+'" stroke-width="2.5"/><text x="'+x+'" y="'+(y+7)+'" fill="white">'+tag+'</text>';
+ s+='<text fill="#193842" x="'+(j===5?389:x)+'" y="'+(j===5?56:236)+'">'+(j===0?'0 Start':j===4?'4 Goal':j===5?'5 Bay':j)+'</text>';});
+ $('tree').innerHTML=s;
+ if(mode){
+ $('legend').innerHTML='<b>Debt f = 0</b><b>Early h = '+k[2]+'</b><b>Late c = '+k[3]+'</b>';
+ $('head').textContent=k[0];$('desc').textContent=k[1];
+ $('sum').textContent='Path '+i+' + transport '+k[4]+' + parking '+k[5]+' = '+(i+k[4]+k[5]);
+ }else{
+ $('legend').innerHTML='<b style="color:#116760">R Robot</b><b style="color:#ad5428">A, B Blockers</b><span>○ Hole</span>';
+ let m=moves[i-1],who=i?a[m[1]]:'';
+ $('head').textContent=i?(who==='R'?'Robot':'Blocker '+who)+'  '+m[0]+' → '+m[1]:'Find the junction';
+ $('desc').textContent=note[i];let r=moves.slice(0,i).filter(([u,v],j)=>states[j][u]==='R').length;
+ $('sum').textContent='Robot '+r+' + blockers '+(i-r)+' = '+i+'';
+ }}
+function go(i){idx[mode]=Math.max(0,Math.min(i,mode?4:12));paint()}
+$('real').onclick=()=>{mode=0;paint()};$('calc').onclick=()=>{mode=1;paint()};$('prev').onclick=()=>go(idx[mode]-1);$('next').onclick=()=>go(idx[mode]+1);$('reset').onclick=()=>go(0);$('slider').oninput=e=>go(+e.target.value);
+document.onkeydown=e=>{if(e.target===$('slider'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(idx[mode]+(e.key==='ArrowLeft'?-1:1))}};paint()
+</script></html>

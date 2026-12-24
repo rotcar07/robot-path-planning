@@ -1,0 +1,9 @@
+/solve
+/duel
+/compare
+/init
+/segments
+/check
+*.exe
+*.o
+__pycache__/
